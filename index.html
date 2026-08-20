@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Computer Hardware Quiz - เรียนรู้อุปกรณ์คอมพิวเตอร์</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kanit', 'Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            500: '#06b6d4',
+                            600: '#0284c7',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts (Kanit & Prompt) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome Icons CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Canvas Confetti CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <!-- MediaPipe Hands CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background: radial-gradient(circle at center, #0f172a, #020617);
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        /* Glassmorphism custom styling */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(255, 255, 255, 0.05);
+        }
+
+        .glass-card {
+            background: rgba(30, 41, 59, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Shake animation for incorrect answer */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-15px); }
+            40%, 80% { transform: translateX(15px); }
+        }
+
+        .animate-shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Pulsing glow animation */
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(14, 165, 233, 0.4); }
+            50% { box-shadow: 0 0 40px rgba(14, 165, 233, 0.8); }
+        }
+
+        .pulse-glow {
+            animation: pulse-glow 2s infinite;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative flex items-center justify-center overflow-hidden">
+
+    <!-- Hidden webcam element -->
+    <video id="webcam" class="hidden" playsinline muted></video>
+
+    <!-- Main Game Canvas Container -->
+    <div id="game-container" class="relative w-full h-full flex items-center justify-center overflow-hidden">
+        <!-- Interactive Canvas -->
+        <canvas id="gameCanvas" class="w-full h-full block cursor-pointer"></canvas>
+
+        <!-- HTML Overlay UI Elements -->
+        <!-- Hand Status Notification Badge -->
+        <div id="hand-status-badge" class="absolute top-5 right-5 z-20 flex items-center gap-2 px-4 py-2 rounded-full glass-panel text-sm font-semibold transition-all duration-300 opacity-0 pointer-events-none">
+            <span id="hand-status-dot" class="w-3 h-3 rounded-full bg-yellow-400 animate-pulse"></span>
+            <span id="hand-status-text" class="text-slate-200">กำลังหามือของคุณ...</span>
+        </div>
+
+        <!-- Mode Toggle Notification -->
+        <div id="fallback-notice" class="absolute bottom-4 left-5 z-20 px-3 py-1.5 rounded-lg bg-slate-900/80 backdrop-blur border border-slate-700/60 text-xs text-slate-400 pointer-events-none">
+            <i class="fa-solid fa-mouse-pointer text-cyan-400 mr-1.5"></i>
+            รองรับการสัมผัส / เมาส์ลากเล่นเป็นระบบสำรองได้ตลอดเวลา
+        </div>
+
+        <!-- 1. START MENU OVERLAY -->
+        <div id="start-screen" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-md p-6 text-center transition-all duration-500">
+            <div class="glass-panel p-8 sm:p-12 rounded-3xl max-w-xl w-full flex flex-col items-center space-y-6 pulse-glow">
+                <div class="w-20 h-20 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30 text-4xl text-white">
+                    <i class="fa-solid fa-microchip"></i>
+                </div>
+                <div>
+                    <h1 class="text-3xl sm:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-sky-200 to-indigo-300">
+                        AR Hardware Quiz
+                    </h1>
+                    <p class="text-slate-300 mt-2 text-sm sm:text-base">
+                        เกมตอบคำถามอุปกรณ์คอมพิวเตอร์ด้วยเทคโนโลยีตรวจจับมือ (Augmented Reality)
+                    </p>
+                </div>
+
+                <div class="w-full bg-slate-900/60 border border-slate-700/50 rounded-2xl p-4 text-left text-xs sm:text-sm space-y-2 text-slate-300">
+                    <div class="font-semibold text-cyan-400 flex items-center gap-2">
+                        <i class="fa-solid fa-hand"></i> วิธีการควบคุมมือ (AR Control):
+                    </div>
+                    <ul class="list-disc list-inside space-y-1 text-slate-300 pl-1">
+                        <li>เล็งนิ้วชี้เพื่อควบคุมเคอร์เซอร์บนหน้าจอ</li>
+                        <li><strong class="text-yellow-300">จีบนิ้ว</strong> (นิ้วโป้งแตะนิ้วชี้) เพื่อ "หยิบ" คำตอบหรือกดปุ่ม</li>
+                        <li><strong class="text-green-300">กางนิ้ว</strong> ออกเพื่อ "ปล่อย" วางคำตอบลงช่อง</li>
+                        <li>สามารถใช้เมาส์ลากคลิก หรือใช้นิ้วสัมผัสหน้าจอแทนได้เสมอ</li>
+                    </ul>
+                </div>
+
+                <button id="btn-start" class="w-full py-4 rounded-xl font-bold text-lg text-white bg-gradient-to-r from-cyan-500 via-sky-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 transform hover:scale-105 active:scale-95 transition shadow-lg shadow-cyan-500/30 flex items-center justify-center gap-3">
+                    <i class="fa-solid fa-play"></i> เข้าสู่เกม (Start)
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. GAME OVER / ALL CLEAR SCREEN OVERLAY -->
+        <div id="game-over-screen" class="absolute inset-0 z-30 hidden flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-lg p-6 text-center">
+            <div class="glass-panel p-8 sm:p-12 rounded-3xl max-w-lg w-full flex flex-col items-center space-y-6 animate-fade-in border-amber-500/30">
+                <div class="text-6xl animate-bounce">🏆</div>
+                <div>
+                    <h2 class="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500">
+                        ALL CLEAR!
+                    </h2>
+                    <p class="text-slate-300 mt-2 text-base">คุณมีความรู้เรื่องอุปกรณ์คอมพิวเตอร์อย่างยอดเยี่ยม!</p>
+                </div>
+
+                <div class="bg-slate-900/80 border border-slate-700/60 rounded-2xl p-6 w-full flex justify-around items-center">
+                    <div>
+                        <div class="text-xs text-slate-400 uppercase tracking-wider">คะแนนรวมทั้งหมด</div>
+                        <div id="final-score" class="text-4xl font-black text-cyan-400 mt-1">1000</div>
+                    </div>
+                    <div class="h-10 w-px bg-slate-700"></div>
+                    <div>
+                        <div class="text-xs text-slate-400 uppercase tracking-wider">จำนวนด่านที่ผ่าน</div>
+                        <div class="text-4xl font-black text-emerald-400 mt-1">10 / 10</div>
+                    </div>
+                </div>
+
+                <button id="btn-restart" class="w-full py-4 rounded-xl font-bold text-lg text-white bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 transform hover:scale-105 active:scale-95 transition shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rotate-right"></i> เล่นใหม่อีกครั้ง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * -------------------------------------------------------------
+         * LEVEL DATA DEFINITION (10 LEVELS)
+         * -------------------------------------------------------------
+         */
+        const LEVEL_DATA = [
+            {
+                level: 1,
+                question: "อุปกรณ์ที่ทำหน้าที่เป็นสมองของคอมพิวเตอร์ ประมวลผลคำสั่งและคำนวณข้อมูลต่างๆ",
+                correctAnswer: "CPU",
+                options: [
+                    { name: "CPU", icon: "\uf2db" },        // microchip
+                    { name: "RAM", icon: "\uf538" },        // memory
+                    { name: "Hard Disk", icon: "\uf0a0" },  // hdd
+                    { name: "Monitor", icon: "\uf108" }     // display
+                ]
+            },
+            {
+                level: 2,
+                question: "หน่วยความจำชั่วคราวที่ใช้เก็บข้อมูลขณะคอมพิวเตอร์กำลังทำงาน หากปิดเครื่องข้อมูลจะหายไป",
+                correctAnswer: "RAM",
+                options: [
+                    { name: "Hard Disk", icon: "\uf0a0" },
+                    { name: "RAM", icon: "\uf538" },
+                    { name: "ROM", icon: "\uf2db" },
+                    { name: "Power Supply", icon: "\uf0e7" } // bolt
+                ]
+            },
+            {
+                level: 3,
+                question: "อุปกรณ์บันทึกข้อมูลหลักของเครื่อง ใช้จัดเก็บระบบปฏิบัติการ โปรแกรม และไฟล์งานต่างๆ แบบถาวร",
+                correctAnswer: "Hard Disk",
+                options: [
+                    { name: "RAM", icon: "\uf538" },
+                    { name: "CPU", icon: "\uf2db" },
+                    { name: "Hard Disk", icon: "\uf0a0" },
+                    { name: "Mainboard", icon: "\uf0e8" }
+                ]
+            },
+            {
+                level: 4,
+                question: "แผงวงจรหลักของคอมพิวเตอร์ที่เชื่อมต่อและเป็นทางผ่านข้อมูลของอุปกรณ์ทุกชิ้น",
+                correctAnswer: "Mainboard",
+                options: [
+                    { name: "Mainboard", icon: "\uf0e8" },
+                    { name: "Graphic Card", icon: "\uf108" },
+                    { name: "Power Supply", icon: "\uf0e7" },
+                    { name: "Computer Case", icon: "\uf542" }
+                ]
+            },
+            {
+                level: 5,
+                question: "อุปกรณ์ที่ทำหน้าที่แปลงสัญญาณดิจิทัลเป็นภาพ แล้วส่งออกไปแสดงผลที่หน้าจอ",
+                correctAnswer: "Graphic Card",
+                options: [
+                    { name: "Sound Card", icon: "\uf001" },
+                    { name: "Graphic Card", icon: "\uf108" },
+                    { name: "Network Card", icon: "\uf6ff" },
+                    { name: "CPU", icon: "\uf2db" }
+                ]
+            },
+            {
+                level: 6,
+                question: "อุปกรณ์แปลงไฟฟ้าบ้านเป็นกระแสไฟฟ้าตรง เพื่อจ่ายไฟให้กับชิ้นส่วนต่างๆ ภายในคอมพิวเตอร์",
+                correctAnswer: "Power Supply",
+                options: [
+                    { name: "Power Supply", icon: "\uf0e7" },
+                    { name: "Mainboard", icon: "\uf0e8" },
+                    { name: "UPS", icon: "\uf240" },
+                    { name: "Computer Case", icon: "\uf542" }
+                ]
+            },
+            {
+                level: 7,
+                question: "อุปกรณ์แสดงผลที่ทำหน้าที่นำเสนอข้อมูล ข้อความ และภาพ ให้ผู้ใช้งานมองเห็น",
+                correctAnswer: "Monitor",
+                options: [
+                    { name: "Mouse", icon: "\uf8cc" },
+                    { name: "Keyboard", icon: "\uf11c" },
+                    { name: "Monitor", icon: "\uf108" },
+                    { name: "Printer", icon: "\uf02f" }
+                ]
+            },
+            {
+                level: 8,
+                question: "อุปกรณ์รับข้อมูลหลักที่ใช้สำหรับพิมพ์ข้อความ ตัวเลข และส่งคำสั่งสั่งงานคอมพิวเตอร์",
+                correctAnswer: "Keyboard",
+                options: [
+                    { name: "Keyboard", icon: "\uf11c" },
+                    { name: "Mouse", icon: "\uf8cc" },
+                    { name: "Microphone", icon: "\uf130" },
+                    { name: "Scanner", icon: "\uf02f" }
+                ]
+            },
+            {
+                level: 9,
+                question: "อุปกรณ์รับข้อมูลที่ใช้ควบคุมเคอร์เซอร์หรือตัวชี้บนหน้าจอเพื่อกดเลือกและคลิกคำสั่ง",
+                correctAnswer: "Mouse",
+                options: [
+                    { name: "Keyboard", icon: "\uf11c" },
+                    { name: "Mouse", icon: "\uf8cc" },
+                    { name: "Monitor", icon: "\uf108" },
+                    { name: "Speaker", icon: "\uf028" }
+                ]
+            },
+            {
+                level: 10,
+                question: "อุปกรณ์ส่งออกข้อมูลประเภทเสียง ทำหน้าที่แปลงสัญญาณเสียงจากคอมพิวเตอร์ให้เราได้ยิน",
+                correctAnswer: "Speaker",
+                options: [
+                    { name: "Microphone", icon: "\uf130" },
+                    { name: "Webcam", icon: "\uf03d" },
+                    { name: "Speaker", icon: "\uf028" },
+                    { name: "Sound Card", icon: "\uf001" }
+                ]
+            }
+        ];
+
+        /**
+         * -------------------------------------------------------------
+         * GLOBAL GAME STATE VARIABLES
+         * -------------------------------------------------------------
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const webcamElement = document.getElementById('webcam');
+
+        let currentLevelIndex = 0;
+        let score = 0;
+        let gameState = 'START_MENU'; // 'START_MENU', 'INSTRUCTIONS', 'PLAYING', 'FEEDBACK_PASS', 'FEEDBACK_FAIL', 'GAME_OVER'
+
+        // AR & Gesture Controls
+        let handDetected = false;
+        let cursor = { x: 0, y: 0, rawX: 0, rawY: 0, isPinching: false, state: 'NORMAL' }; // States: NORMAL, HOVER, PINCH_MISS, SUCCESS
+        let lastPinchState = false;
+        let handLandmarks = null;
+        let webcamActive = false;
+
+        // Feedback timer
+        let feedbackTimer = 0;
+        let feedbackMessage = "";
+
+        // Interactive Canvas Elements
+        let optionCards = [];
+        let dropZone = { x: 0, y: 0, width: 0, height: 0, label: "ลากคำตอบมาวางที่นี่" };
+        let startButtonAR = { x: 0, y: 0, width: 220, height: 60, isHovered: false };
+        let grabbedCard = null;
+        let grabOffset = { x: 0, y: 0 };
+
+        /**
+         * Resize canvas to fill browser viewport gracefully
+         */
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            recalculateLayout();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        /**
+         * Recalculate positions of floating elements based on resolution
+         */
+        function recalculateLayout() {
+            const w = canvas.width;
+            const h = canvas.height;
+
+            // Target Drop Zone at bottom center
+            dropZone.width = Math.min(w * 0.45, 420);
+            dropZone.height = Math.min(h * 0.18, 120);
+            dropZone.x = (w - dropZone.width) / 2;
+            dropZone.y = h - dropZone.height - 35;
+
+            // Instructions Green Button position
+            startButtonAR.x = (w - startButtonAR.width) / 2;
+            startButtonAR.y = h * 0.65;
+
+            // Recalculate options placement if active
+            if (optionCards.length > 0) {
+                positionOptionCards();
+            }
+        }
+
+        /**
+         * Initialize current level's floating cards
+         */
+        function setupCurrentLevel() {
+            const currentData = LEVEL_DATA[currentLevelIndex];
+            optionCards = currentData.options.map((opt, index) => ({
+                id: index,
+                name: opt.name,
+                icon: opt.icon,
+                x: 0,
+                y: 0,
+                initialX: 0,
+                initialY: 0,
+                width: 170,
+                height: 120,
+                isGrabbed: false,
+                isHovered: false,
+                floatOffset: Math.random() * Math.PI * 2
+            }));
+
+            positionOptionCards();
+        }
+
+        function positionOptionCards() {
+            const w = canvas.width;
+            const h = canvas.height;
+            const cardWidth = Math.min(w * 0.20, 180);
+            const cardHeight = Math.min(h * 0.16, 125);
+            const totalCards = optionCards.length;
+
+            const spacing = Math.min((w - 100) / totalCards, cardWidth + 30);
+            const startX = (w - (spacing * (totalCards - 1) + cardWidth)) / 2;
+            const startY = h * 0.38;
+
+            optionCards.forEach((card, i) => {
+                card.width = cardWidth;
+                card.height = cardHeight;
+
+                if (!card.isGrabbed) {
+                    card.initialX = startX + i * spacing;
+                    card.initialY = startY;
+                    card.x = card.initialX;
+                    card.y = card.initialY;
+                }
+            });
+        }
+
+        /**
+         * Initialize MediaPipe Hands tracking with error fallback
+         */
+        function initMediaPipe() {
+            try {
+                const hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.6
+                });
+
+                hands.onResults(onHandResults);
+
+                const camera = new Camera(webcamElement, {
+                    onFrame: async () => {
+                        if (webcamActive && hands) {
+                            await hands.send({ image: webcamElement });
+                        }
+                    },
+                    width: 1280,
+                    height: 720
+                });
+
+                camera.start().then(() => {
+                    webcamActive = true;
+                }).catch((err) => {
+                    console.warn("Camera restricted or not found. Fallback mode enabled.", err);
+                    updateHandStatusBadge("ไม่พบกล้อง (ใช้งานระบบเมาส์/สัมผัสแทน)", false);
+                });
+            } catch (err) {
+                console.warn("MediaPipe failed to load. Fallback mouse controls active.", err);
+                updateHandStatusBadge("ระบบ AR ขัดข้อง (ใช้นิ้วสัมผัส/เมาส์เล่นได้)", false);
+            }
+        }
+
+        /**
+         * MediaPipe Hands Callback Result Processing
+         */
+        function onHandResults(results) {
+            const statusBadge = document.getElementById('hand-status-badge');
+            statusBadge.style.opacity = '1';
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                handDetected = true;
+                handLandmarks = results.multiHandLandmarks[0];
+
+                // Index finger tip (#8) & Thumb tip (#4)
+                const indexTip = handLandmarks[8];
+                const thumbTip = handLandmarks[4];
+
+                // Flipped horizontally for natural mirror behavior: rawX = 1 - indexTip.x
+                const mirrorX = (1 - indexTip.x) * canvas.width;
+                const mirrorY = indexTip.y * canvas.height;
+
+                cursor.x = mirrorX;
+                cursor.y = mirrorY;
+
+                // Pythagoras formula for distance calculation: Math.sqrt(dx*dx + dy*dy)
+                const mirrorThumbX = (1 - thumbTip.x) * canvas.width;
+                const mirrorThumbY = thumbTip.y * canvas.height;
+
+                const dx = cursor.x - mirrorThumbX;
+                const dy = cursor.y - mirrorThumbY;
+                const pinchDistance = Math.sqrt(dx * dx + dy * dy);
+
+                // Pinch threshold in canvas pixels
+                const PINCH_THRESHOLD = 50;
+                const isPinchingNow = pinchDistance < PINCH_THRESHOLD;
+
+                handlePinchGesture(isPinchingNow);
+                updateHandStatusBadge("ตรวจจับมือพร้อมแล้ว", true);
+            } else {
+                handDetected = false;
+                handLandmarks = null;
+                updateHandStatusBadge("กำลังหามือของคุณ...", false);
+            }
+        }
+
+        function updateHandStatusBadge(text, isActive) {
+            const badgeText = document.getElementById('hand-status-text');
+            const badgeDot = document.getElementById('hand-status-dot');
+
+            badgeText.textContent = text;
+            if (isActive) {
+                badgeDot.className = "w-3 h-3 rounded-full bg-emerald-400 animate-pulse";
+            } else {
+                badgeDot.className = "w-3 h-3 rounded-full bg-amber-400 animate-pulse";
+            }
+        }
+
+        /**
+         * Handle Pinch action triggers (Grab / Release / Click)
+         */
+        function handlePinchGesture(isPinchingNow) {
+            cursor.isPinching = isPinchingNow;
+
+            // Trigger on Pinch Start
+            if (isPinchingNow && !lastPinchState) {
+                onActionStart(cursor.x, cursor.y);
+            }
+            // Trigger on Pinch Release
+            else if (!isPinchingNow && lastPinchState) {
+                onActionEnd();
+            }
+
+            // Continuous Grab Move
+            if (isPinchingNow && grabbedCard) {
+                grabbedCard.x = cursor.x - grabOffset.x;
+                grabbedCard.y = cursor.y - grabOffset.y;
+            }
+
+            lastPinchState = isPinchingNow;
+        }
+
+        /**
+         * Universal Interaction Start (Pinch / Mouse Down / Touch Start)
+         */
+        function onActionStart(x, y) {
+            if (gameState === 'INSTRUCTIONS') {
+                // Check click on green floating button "เริ่มเกม!"
+                if (x >= startButtonAR.x && x <= startButtonAR.x + startButtonAR.width &&
+                    y >= startButtonAR.y && y <= startButtonAR.y + startButtonAR.height) {
+                    startGamePlay();
+                }
+            }
+            else if (gameState === 'PLAYING') {
+                // Check grabbing option cards
+                for (let i = optionCards.length - 1; i >= 0; i--) {
+                    const card = optionCards[i];
+                    if (x >= card.x && x <= card.x + card.width &&
+                        y >= card.y && y <= card.y + card.height) {
+
+                        grabbedCard = card;
+                        card.isGrabbed = true;
+                        grabOffset.x = x - card.x;
+                        grabOffset.y = y - card.y;
+                        break;
+                    }
+                }
+            }
+        }
+
+        /**
+         * Universal Interaction End (Pinch Release / Mouse Up / Touch End)
+         */
+        function onActionEnd() {
+            if (gameState === 'PLAYING' && grabbedCard) {
+                const card = grabbedCard;
+                card.isGrabbed = false;
+
+                // Check if dropped inside target Drop Zone
+                const cardCenterX = card.x + card.width / 2;
+                const cardCenterY = card.y + card.height / 2;
+
+                if (cardCenterX >= dropZone.x && cardCenterX <= dropZone.x + dropZone.width &&
+                    cardCenterY >= dropZone.y && cardCenterY <= dropZone.y + dropZone.height) {
+
+                    checkAnswer(card);
+                } else {
+                    // Return gracefully to initial slot
+                    card.x = card.initialX;
+                    card.y = card.initialY;
+                }
+
+                grabbedCard = null;
+            }
+        }
+
+        /**
+         * Mouse & Touch Event Listeners for Fallback Controls
+         */
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            if (!handDetected) {
+                cursor.x = mouseX;
+                cursor.y = mouseY;
+                cursor.isPinching = true;
+                onActionStart(mouseX, mouseY);
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            if (!handDetected) {
+                cursor.x = mouseX;
+                cursor.y = mouseY;
+                if (grabbedCard) {
+                    grabbedCard.x = mouseX - grabOffset.x;
+                    grabbedCard.y = mouseY - grabOffset.y;
+                }
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            if (!handDetected) {
+                cursor.isPinching = false;
+                onActionEnd();
+            }
+        });
+
+        // Touch support
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            const touchX = touch.clientX - rect.left;
+            const touchY = touch.clientY - rect.top;
+
+            if (!handDetected) {
+                cursor.x = touchX;
+                cursor.y = touchY;
+                cursor.isPinching = true;
+                onActionStart(touchX, touchY);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            const touchX = touch.clientX - rect.left;
+            const touchY = touch.clientY - rect.top;
+
+            if (!handDetected) {
+                cursor.x = touchX;
+                cursor.y = touchY;
+                if (grabbedCard) {
+                    grabbedCard.x = touchX - grabOffset.x;
+                    grabbedCard.y = touchY - grabOffset.y;
+                }
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', () => {
+            if (!handDetected) {
+                cursor.isPinching = false;
+                onActionEnd();
+            }
+        });
+
+        /**
+         * Check selected card against level's correct answer
+         */
+        function checkAnswer(selectedCard) {
+            const currentData = LEVEL_DATA[currentLevelIndex];
+
+            if (selectedCard.name === currentData.correctAnswer) {
+                // Correct Answer - Pass!
+                score += 100;
+                gameState = 'FEEDBACK_PASS';
+                feedbackMessage = "Pass 🤩";
+                triggerFireworks();
+
+                setTimeout(() => {
+                    if (currentLevelIndex < LEVEL_DATA.length - 1) {
+                        currentLevelIndex++;
+                        setupCurrentLevel();
+                        gameState = 'PLAYING';
+                    } else {
+                        // Game Clear!
+                        endGame();
+                    }
+                }, 2000);
+            } else {
+                // Incorrect Answer - Fail!
+                gameState = 'FEEDBACK_FAIL';
+                feedbackMessage = "Fail ❌";
+
+                // Screen shake animation effect
+                document.getElementById('game-container').classList.add('animate-shake');
+
+                setTimeout(() => {
+                    document.getElementById('game-container').classList.remove('animate-shake');
+                    // Reset current level options position
+                    setupCurrentLevel();
+                    gameState = 'PLAYING';
+                }, 3000);
+            }
+        }
+
+        /**
+         * Side Fireworks / Confetti Effect
+         */
+        function triggerFireworks() {
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 60,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0, y: 0.7 }
+                });
+                confetti({
+                    particleCount: 60,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 1, y: 0.7 }
+                });
+            }
+        }
+
+        /**
+         * Transition from instructions to playing
+         */
+        function startGamePlay() {
+            gameState = 'PLAYING';
+            currentLevelIndex = 0;
+            score = 0;
+            setupCurrentLevel();
+        }
+
+        /**
+         * End Game & display score screen
+         */
+        function endGame() {
+            gameState = 'GAME_OVER';
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        /**
+         * Main Render Loop (Independent 60FPS requestAnimationFrame)
+         */
+        function renderLoop(timestamp) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Draw Flipped Webcam Video Background if available
+            drawWebcamBackground();
+
+            // 2. Draw Hand Skeleton (if AR tracking active)
+            drawHandSkeleton();
+
+            // 3. Game State Specific Renderings
+            if (gameState === 'INSTRUCTIONS') {
+                drawInstructionsOverlay(timestamp);
+            }
+            else if (gameState === 'PLAYING' || gameState === 'FEEDBACK_PASS' || gameState === 'FEEDBACK_FAIL') {
+                drawGameUI();
+                drawDropZone();
+                drawOptionCards(timestamp);
+
+                if (gameState === 'FEEDBACK_PASS' || gameState === 'FEEDBACK_FAIL') {
+                    drawFeedbackOverlay();
+                }
+            }
+
+            // 4. Draw Custom AR Interactive Cursor Feedback
+            drawARCursor();
+
+            requestAnimationFrame(renderLoop);
+        }
+
+        /**
+         * Render WebCam Feed Flipped Horizontally
+         */
+        function drawWebcamBackground() {
+            if (webcamActive && webcamElement.readyState === 4) {
+                ctx.save();
+                ctx.translate(canvas.width, 0);
+                ctx.scale(-1, 1); // Flip horizontally for mirror view
+                ctx.drawImage(webcamElement, 0, 0, canvas.width, canvas.height);
+                ctx.restore();
+
+                // Dark translucent overlay for contrast
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else {
+                // Futuristic dark grid backdrop fallback
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+                ctx.lineWidth = 1;
+                const gridSize = 40;
+                for (let x = 0; x < canvas.width; x += gridSize) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+                }
+                for (let y = 0; y < canvas.height; y += gridSize) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+                }
+            }
+        }
+
+        /**
+         * Render Hand Skeleton Lines and Points
+         */
+        function drawHandSkeleton() {
+            if (!handLandmarks) return;
+
+            ctx.save();
+            // Connect joints
+            const connections = [
+                [0,1],[1,2],[2,3],[3,4],        // Thumb
+                [0,5],[5,6],[6,7],[7,8],        // Index
+                [5,9],[9,10],[10,11],[11,12],   // Middle
+                [9,13],[13,14],[14,15],[15,16], // Ring
+                [13,17],[17,18],[18,19],[19,20],[0,17] // Pinky
+            ];
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+            ctx.lineWidth = 3;
+
+            connections.forEach(([i, j]) => {
+                const pt1 = handLandmarks[i];
+                const pt2 = handLandmarks[j];
+                ctx.beginPath();
+                ctx.moveTo((1 - pt1.x) * canvas.width, pt1.y * canvas.height);
+                ctx.lineTo((1 - pt2.x) * canvas.width, pt2.y * canvas.height);
+                ctx.stroke();
+            });
+
+            // Draw Landmark Dots
+            handLandmarks.forEach((pt, idx) => {
+                const x = (1 - pt.x) * canvas.width;
+                const y = pt.y * canvas.height;
+                ctx.beginPath();
+                ctx.arc(x, y, idx === 8 || idx === 4 ? 6 : 4, 0, Math.PI * 2);
+                ctx.fillStyle = idx === 8 || idx === 4 ? '#38bdf8' : 'rgba(255, 255, 255, 0.8)';
+                ctx.fill();
+            });
+
+            ctx.restore();
+        }
+
+        /**
+         * Render Instructions Floating Start Button
+         */
+        function drawInstructionsOverlay(timestamp) {
+            const btn = startButtonAR;
+            const isHover = (cursor.x >= btn.x && cursor.x <= btn.x + btn.width &&
+                             cursor.y >= btn.y && cursor.y <= btn.y + btn.height);
+
+            // Floating movement
+            const floatY = btn.y + Math.sin(timestamp * 0.004) * 5;
+
+            ctx.save();
+            // Glassmorphism button
+            ctx.shadowColor = isHover ? 'rgba(34, 197, 94, 0.6)' : 'rgba(16, 185, 129, 0.3)';
+            ctx.shadowBlur = isHover ? 25 : 12;
+
+            ctx.fillStyle = isHover ? '#22c55e' : '#10b981';
+            roundRect(ctx, btn.x, floatY, btn.width, btn.height, 18, true, true);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 22px Kanit';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('เริ่มเกม! 🚀', btn.x + btn.width / 2, floatY + btn.height / 2);
+
+            ctx.restore();
+        }
+
+        /**
+         * Render Question Panel & Score Header
+         */
+        function drawGameUI() {
+            const currentData = LEVEL_DATA[currentLevelIndex];
+            const w = canvas.width;
+
+            ctx.save();
+
+            // Top Header Panel (Level & Score)
+            const panelWidth = Math.min(w * 0.9, 900);
+            const panelX = (w - panelWidth) / 2;
+            const panelY = 20;
+
+            // Glass Panel background
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+            ctx.lineWidth = 1.5;
+            roundRect(ctx, panelX, panelY, panelWidth, 120, 20, true, true);
+
+            // Level Badge & Score
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 16px Kanit';
+            ctx.fillText(`ด่านที่ ${currentData.level} / ${LEVEL_DATA.length}`, panelX + 25, panelY + 32);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#f59e0b';
+            ctx.font = 'bold 18px Kanit';
+            ctx.fillText(`คะแนน: ${score}`, panelX + panelWidth - 25, panelY + 32);
+
+            // Question Text
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '600 18px Kanit';
+
+            // Wrap text if needed
+            wrapText(ctx, currentData.question, panelX + panelWidth / 2, panelY + 65, panelWidth - 50, 26);
+
+            ctx.restore();
+        }
+
+        /**
+         * Render Drop Target Zone
+         */
+        function drawDropZone() {
+            const dz = dropZone;
+            ctx.save();
+
+            const isHoveringZone = grabbedCard &&
+                (grabbedCard.x + grabbedCard.width/2 >= dz.x && grabbedCard.x + grabbedCard.width/2 <= dz.x + dz.width &&
+                 grabbedCard.y + grabbedCard.height/2 >= dz.y && grabbedCard.y + grabbedCard.height/2 <= dz.y + dz.height);
+
+            // Dashed outline box
+            ctx.fillStyle = isHoveringZone ? 'rgba(14, 165, 233, 0.25)' : 'rgba(30, 41, 59, 0.65)';
+            ctx.strokeStyle = isHoveringZone ? '#38bdf8' : 'rgba(148, 163, 184, 0.5)';
+            ctx.lineWidth = isHoveringZone ? 3 : 2;
+            ctx.setLineDash([8, 6]);
+
+            roundRect(ctx, dz.x, dz.y, dz.width, dz.height, 20, true, true);
+
+            // Label inside Drop Zone
+            ctx.setLineDash([]);
+            ctx.fillStyle = isHoveringZone ? '#38bdf8' : '#94a3b8';
+            ctx.font = 'bold 18px Kanit';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(dz.label, dz.x + dz.width / 2, dz.y + dz.height / 2);
+
+            ctx.restore();
+        }
+
+        /**
+         * Draw 2.5D Floating Cards
+         */
+        function drawOptionCards(timestamp) {
+            optionCards.forEach((card) => {
+                ctx.save();
+
+                // Gentle sine wave floating when not grabbed
+                let renderY = card.y;
+                if (!card.isGrabbed && (gameState === 'PLAYING')) {
+                    renderY += Math.sin(timestamp * 0.003 + card.floatOffset) * 6;
+                }
+
+                // Hover check
+                const isHovered = cursor.x >= card.x && cursor.x <= card.x + card.width &&
+                                  cursor.y >= renderY && cursor.y <= renderY + card.height;
+
+                // Card 2.5D Depth Base Shadow
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                roundRect(ctx, card.x + 4, renderY + 6, card.width, card.height, 16, true, false);
+
+                // Card Gradient Background
+                const gradient = ctx.createLinearGradient(card.x, renderY, card.x, renderY + card.height);
+                if (card.isGrabbed) {
+                    gradient.addColorStop(0, '#0284c7');
+                    gradient.addColorStop(1, '#0369a1');
+                } else if (isHovered) {
+                    gradient.addColorStop(0, '#1e293b');
+                    gradient.addColorStop(1, '#334155');
+                } else {
+                    gradient.addColorStop(0, '#0f172a');
+                    gradient.addColorStop(1, '#1e293b');
+                }
+
+                ctx.fillStyle = gradient;
+                ctx.strokeStyle = isHovered || card.isGrabbed ? '#38bdf8' : 'rgba(255, 255, 255, 0.15)';
+                ctx.lineWidth = isHovered || card.isGrabbed ? 2.5 : 1.5;
+                roundRect(ctx, card.x, renderY, card.width, card.height, 16, true, true);
+
+                // Icon FontAwesome
+                ctx.fillStyle = card.isGrabbed || isHovered ? '#38bdf8' : '#e2e8f0';
+                ctx.font = '900 28px "Font Awesome 6 Free"';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(card.icon, card.x + card.width / 2, renderY + card.height * 0.38);
+
+                // Hardware Name
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = '600 16px Kanit';
+                ctx.fillText(card.name, card.x + card.width / 2, renderY + card.height * 0.72);
+
+                ctx.restore();
+            });
+        }
+
+        /**
+         * Render Pass / Fail Feedback Message Overlay
+         */
+        function drawFeedbackOverlay() {
+            ctx.save();
+
+            const isPass = gameState === 'FEEDBACK_PASS';
+            const boxWidth = 320;
+            const boxHeight = 120;
+            const boxX = (canvas.width - boxWidth) / 2;
+            const boxY = (canvas.height - boxHeight) / 2 - 20;
+
+            ctx.fillStyle = isPass ? 'rgba(6, 78, 59, 0.92)' : 'rgba(127, 29, 29, 0.92)';
+            ctx.strokeStyle = isPass ? '#10b981' : '#ef4444';
+            ctx.lineWidth = 3;
+            roundRect(ctx, boxX, boxY, boxWidth, boxHeight, 24, true, true);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 36px Kanit';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(feedbackMessage, boxX + boxWidth / 2, boxY + boxHeight / 2);
+
+            ctx.restore();
+        }
+
+        /**
+         * Render Cursor Status Feedback
+         */
+        function drawARCursor() {
+            ctx.save();
+
+            // Determine Cursor Hover / Grab State
+            let isOverInteractive = false;
+
+            if (gameState === 'INSTRUCTIONS') {
+                const btn = startButtonAR;
+                isOverInteractive = (cursor.x >= btn.x && cursor.x <= btn.x + btn.width &&
+                                     cursor.y >= btn.y && cursor.y <= btn.y + btn.height);
+            } else if (gameState === 'PLAYING') {
+                isOverInteractive = optionCards.some(card =>
+                    cursor.x >= card.x && cursor.x <= card.x + card.width &&
+                    cursor.y >= card.y && cursor.y <= card.y + card.height
+                );
+            }
+
+            // Set cursor state color and style
+            if (grabbedCard) {
+                // Grabbed Success -> Green circle with checkmark
+                cursor.state = 'SUCCESS';
+            } else if (cursor.isPinching && !isOverInteractive) {
+                // Pinch Miss -> Red circle
+                cursor.state = 'PINCH_MISS';
+            } else if (isOverInteractive) {
+                // Hovering target -> Yellow dashed circle
+                cursor.state = 'HOVER';
+            } else {
+                // Normal -> Blue circle
+                cursor.state = 'NORMAL';
+            }
+
+            const radius = cursor.isPinching ? 16 : 22;
+
+            // Draw Cursor Circle
+            ctx.beginPath();
+            ctx.arc(cursor.x, cursor.y, radius, 0, Math.PI * 2);
+
+            if (cursor.state === 'HOVER') {
+                ctx.strokeStyle = '#facc15'; // Yellow
+                ctx.lineWidth = 3;
+                ctx.setLineDash([6, 4]);
+                ctx.stroke();
+            } else if (cursor.state === 'PINCH_MISS') {
+                ctx.strokeStyle = '#ef4444'; // Red
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+                ctx.fill();
+            } else if (cursor.state === 'SUCCESS') {
+                ctx.fillStyle = '#10b981'; // Green
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 16px Kanit';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('✓', cursor.x, cursor.y);
+            } else { // NORMAL
+                ctx.strokeStyle = '#38bdf8'; // Blue
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
+                ctx.fill();
+            }
+
+            // Center tip point
+            ctx.beginPath();
+            ctx.arc(cursor.x, cursor.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        /**
+         * Canvas Helper: Rounded Rectangle
+         */
+        function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+            if (fill) ctx.fill();
+            if (stroke) ctx.stroke();
+        }
+
+        /**
+         * Canvas Helper: Text Wrap
+         */
+        function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+            const words = text.split(' ');
+            let line = '';
+            let currentY = y;
+
+            for (let n = 0; n < words.length; n++) {
+                const testLine = line + words[n] + ' ';
+                const metrics = ctx.measureText(testLine);
+                const testWidth = metrics.width;
+                if (testWidth > maxWidth && n > 0) {
+                    ctx.fillText(line, x, currentY);
+                    line = words[n] + ' ';
+                    currentY += lineHeight;
+                } else {
+                    line = testLine;
+                }
+            }
+            ctx.fillText(line, x, currentY);
+        }
+
+        /**
+         * Attach UI Event Listeners & Initialize Engine
+         */
+        window.onload = function() {
+            resizeCanvas();
+
+            // Start Screen Button Click
+            document.getElementById('btn-start').addEventListener('click', () => {
+                document.getElementById('start-screen').classList.add('hidden');
+                gameState = 'INSTRUCTIONS';
+                initMediaPipe();
+            });
+
+            // Restart Button Click
+            document.getElementById('btn-restart').addEventListener('click', () => {
+                document.getElementById('game-over-screen').classList.add('hidden');
+                startGamePlay();
+            });
+
+            // Start independent rendering loop
+            requestAnimationFrame(renderLoop);
+        };
+    </script>
+</body>
+</html>
